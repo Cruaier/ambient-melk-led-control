@@ -1,0 +1,45 @@
+# MELK LED Controller Configuration
+# Copy this file to ~/.config/melk-led/config.yaml and adjust as needed.
+
+device:
+  # BLE MAC address of your MELK-OA device.
+  # Leave empty to scan and use the first discovered device.
+  address: ""
+
+  # Automatically connect to the device when the daemon starts.
+  auto_connect: true
+
+  # Seconds between reconnection attempts if the device disconnects.
+  reconnect_interval: 30
+
+ambient:
+  # Target frames per second for screen capture and color updates.
+  # Higher values = smoother transitions but more CPU usage.
+  fps: 10
+
+  # Color extraction algorithm: "average" or "dominant"
+  #   - average:  Simple mean RGB of all sampled pixels (fast)
+  #   - dominant: K-means clustering to find the most prominent color (better quality)
+  algorithm: "dominant"
+
+  # Color transition smoothing factor (0.0 - 1.0).
+  # Lower values produce smoother, slower transitions.
+  # Higher values make the LEDs react faster to screen changes.
+  smoothing: 0.3
+
+  # Width to downscale captured frames to before analysis (for performance).
+  # Height is calculated proportionally. Lower = faster, less accurate.
+  downscale_width: 100
+
+bluetooth:
+  # Timeout in seconds for BLE device discovery scans.
+  scan_timeout: 30
+
+  # Timeout in seconds for BLE connection attempts.
+  # Weak signal / flaky BlueZ adapters may need more time.
+  connect_timeout: 60
+
+  # Write characteristic UUID. Set to "auto" to detect automatically.
+  # Known values: "0000fff3-0000-1000-8000-00805f9b34fb"
+  #               "0000ffe1-0000-1000-8000-00805f9b34fb"
+  write_uuid: "auto"

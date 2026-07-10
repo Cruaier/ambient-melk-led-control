@@ -1,0 +1,22 @@
+[Unit]
+Description=MELK LED Bluetooth Controller Daemon
+Documentation=https://github.com/Cruaier/ambient-melk-led-control
+After=bluetooth.target
+Wants=bluetooth.target
+
+[Service]
+Type=dbus
+BusName=org.melkled.Controller
+ExecStart=%h/.local/bin/melk-led-daemon
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+# Security hardening (optional — comment out if causing issues)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=%h/.config/melk-led %h/.local/share/melk-led
+
+[Install]
+WantedBy=default.target

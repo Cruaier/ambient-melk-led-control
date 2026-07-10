@@ -1,0 +1,21 @@
+{
+  "KPlugin": {
+    "Name": "MELK LED Controller",
+    "Description": "Control MELK-OA Bluetooth LED strips",
+    "Icon": "preferences-desktop-color",
+    "Authors": [
+      {
+        "Name": "Cruaier",
+        "Email": "cruaier@gmail.com"
+      }
+    ],
+    "Category": "Utilities",
+    "Id": "org.melkled.controller",
+    "Version": "1.0.0",
+    "License": "MIT"
+  },
+  "X-Plasma-API": "declarativeappletscript",
+  "X-Plasma-API-Minimum-Version": "6.0",
+  "X-Plasma-MainScript": "ui/main.qml",
+  "KPackageStructure": "Plasma/Applet"
+}

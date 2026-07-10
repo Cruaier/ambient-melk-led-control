@@ -1,0 +1,29 @@
+[project]
+name = "melk-led-control"
+version = "0.1.0"
+description = "Linux controller for MELK-OA Bluetooth LED strips with ambient screen color mode"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = [
+    "bleak>=0.21.0",
+    "dasbus>=1.7",
+    "PyGObject>=3.42.0",
+    "click>=8.0",
+    "pyyaml>=6.0",
+    "numpy>=1.24.0",
+    "scikit-learn>=1.3.0",
+    "Pillow>=10.0.0",
+    "pipewire-capture>=0.2.0",
+]
+
+[project.scripts]
+melk-led-daemon = "melk_led.__main__:main"
+melk-led = "melk_led.cli.main:cli"
+
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
