@@ -61,12 +61,20 @@ class BluetoothConfig:
 
 
 @dataclass
+class SystemConfig:
+    """Settings for host power-state changes."""
+
+    turn_off_on_suspend_or_shutdown: bool = True
+
+
+@dataclass
 class Settings:
     """Root configuration container."""
 
     device: DeviceConfig = field(default_factory=DeviceConfig)
     ambient: AmbientConfig = field(default_factory=AmbientConfig)
     bluetooth: BluetoothConfig = field(default_factory=BluetoothConfig)
+    system: SystemConfig = field(default_factory=SystemConfig)
 
 
 def _find_config_file() -> Path | None:
@@ -119,6 +127,11 @@ def _apply_env_overrides(settings: Settings) -> None:
         "MELK_LED_BLUETOOTH_SCAN_TIMEOUT": ("bluetooth", "scan_timeout", int),
         "MELK_LED_BLUETOOTH_CONNECT_TIMEOUT": ("bluetooth", "connect_timeout", int),
         "MELK_LED_BLUETOOTH_WRITE_UUID": ("bluetooth", "write_uuid", str),
+        "MELK_LED_SYSTEM_TURN_OFF_ON_SUSPEND_OR_SHUTDOWN": (
+            "system",
+            "turn_off_on_suspend_or_shutdown",
+            lambda v: v.lower() in ("true", "1", "yes"),
+        ),
     }
 
     for env_key, (section, attr, converter) in env_map.items():
@@ -233,6 +246,14 @@ def load_settings() -> Settings:
                     settings.bluetooth.connect_timeout = int(bt["connect_timeout"])
                 if "write_uuid" in bt:
                     settings.bluetooth.write_uuid = str(bt["write_uuid"])
+
+            # System power-state settings
+            if "system" in data:
+                system = data["system"]
+                if "turn_off_on_suspend_or_shutdown" in system:
+                    settings.system.turn_off_on_suspend_or_shutdown = str(
+                        system["turn_off_on_suspend_or_shutdown"]
+                    ).lower() in ("true", "1", "yes")
 
         except Exception as exc:
             logger.error("Failed to load config from %s: %s", config_path, exc)

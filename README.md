@@ -127,7 +127,13 @@ ambient:
 bluetooth:
   scan_timeout: 10
   write_uuid: "auto" # Auto-detect or specify UUID
+
+system:
+  # Also applies before sleep and hibernation.
+  turn_off_on_suspend_or_shutdown: true
 ```
+
+`system.turn_off_on_suspend_or_shutdown` defaults to `true`. Set it to `false` to leave the LEDs unchanged when the computer shuts down, sleeps, or hibernates.
 
 All settings can be overridden via environment variables with the `MELK_LED_` prefix:
 

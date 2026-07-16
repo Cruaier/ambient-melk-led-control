@@ -43,3 +43,7 @@ bluetooth:
   # Known values: "0000fff3-0000-1000-8000-00805f9b34fb"
   #               "0000ffe1-0000-1000-8000-00805f9b34fb"
   write_uuid: "auto"
+
+system:
+  # Turn LEDs off before the computer shuts down, sleeps, or hibernates.
+  turn_off_on_suspend_or_shutdown: true

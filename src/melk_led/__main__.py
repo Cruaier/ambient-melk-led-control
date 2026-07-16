@@ -12,7 +12,7 @@ import sys
 import threading
 
 from melk_led.config.settings import load_settings
-from melk_led.service.dbus_service import create_dbus_service
+from melk_led.service.dbus_service import MelkLEDInterface, create_dbus_service
 
 logger = logging.getLogger(__name__)
 
@@ -25,6 +25,15 @@ def setup_logging() -> None:
         datefmt="%Y-%m-%d %H:%M:%S",
         stream=sys.stderr,
     )
+
+
+def _turn_off_for_system_power_event(service: MelkLEDInterface, event: str) -> None:
+    """Turn off the LEDs before the host changes power state."""
+    logger.info("System %s detected; turning off LEDs", event)
+    try:
+        service.PowerOff()
+    except Exception as exc:
+        logger.warning("Could not turn off LEDs before %s: %s", event, exc)
 
 
 def main() -> None:
@@ -54,13 +63,43 @@ def main() -> None:
                 logger.error("Auto-connect failed: %s", exc)
 
         # Run the GLib main loop for D-Bus
-        from gi.repository import GLib
+        from gi.repository import Gio, GLib
+
         main_loop = GLib.MainLoop()
+
+        # logind emits this before both suspend and hibernation.
+        if settings.system.turn_off_on_suspend_or_shutdown:
+            try:
+                system_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+
+                def _on_prepare_for_sleep(
+                    _connection,
+                    _sender_name,
+                    _object_path,
+                    _interface_name,
+                    _signal_name,
+                    parameters,
+                ) -> None:
+                    if parameters.unpack()[0]:
+                        _turn_off_for_system_power_event(service, "sleep")
+
+                system_bus.signal_subscribe(
+                    "org.freedesktop.login1",
+                    "org.freedesktop.login1.Manager",
+                    "PrepareForSleep",
+                    "/org/freedesktop/login1",
+                    None,
+                    Gio.DBusSignalFlags.NONE,
+                    _on_prepare_for_sleep,
+                )
+            except GLib.Error as exc:
+                logger.warning("Could not subscribe to logind sleep events: %s", exc)
 
         # Handle shutdown signals
         def _shutdown(signum: int, frame: object) -> None:
             logger.info("Received signal %d, shutting down...", signum)
-            # Disconnect device gracefully
+            if settings.system.turn_off_on_suspend_or_shutdown:
+                _turn_off_for_system_power_event(service, "shutdown")
             try:
                 service.Disconnect()
             except Exception:
