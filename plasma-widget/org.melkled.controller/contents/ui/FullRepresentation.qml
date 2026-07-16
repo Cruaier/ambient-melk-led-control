@@ -22,7 +22,9 @@ ColumnLayout {
     spacing: Kirigami.Units.largeSpacing
 
     Layout.preferredWidth: Kirigami.Units.gridUnit * 19
+    Layout.minimumHeight: implicitHeight
     Layout.preferredHeight: implicitHeight
+    Layout.maximumHeight: implicitHeight
     Layout.minimumWidth: Kirigami.Units.gridUnit * 15
 
     function colorComponentHex(value) {
@@ -45,36 +47,13 @@ ColumnLayout {
         return Math.max(0, Math.min(255, Math.round(value)))
     }
 
-    function colorFromText(text) {
-        var value = text.trim()
-        var hex = value.match(/^#?([0-9a-fA-F]{6})$/)
-        if (hex) {
-            return [
-                parseInt(hex[1].slice(0, 2), 16),
-                parseInt(hex[1].slice(2, 4), 16),
-                parseInt(hex[1].slice(4, 6), 16)
-            ]
-        }
-
-        var rgb = value.match(/^(?:rgb\s*\()?\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*\)?$/i)
-        if (!rgb) return null
-
-        var color = [parseInt(rgb[1]), parseInt(rgb[2]), parseInt(rgb[3])]
-        return color[0] <= 255 && color[1] <= 255 && color[2] <= 255 ? color : null
-    }
-
     function applyColor(r, g, b) {
         root.setColor(clampColor(r), clampColor(g), clampColor(b))
-        colorInput.text = currentColorHex()
     }
 
-    function applyColorInput() {
-        var color = colorFromText(colorInput.text)
-        if (!color) {
-            colorInput.text = currentColorHex()
-            return
-        }
-        applyColor(color[0], color[1], color[2])
+    function openColorDialog() {
+        colorDialog.selectedColor = Qt.rgba(root.colorR / 255.0, root.colorG / 255.0, root.colorB / 255.0, 1.0)
+        colorDialog.open()
     }
 
     // ── Header ────────────────────────────────────────────────
@@ -395,9 +374,18 @@ ColumnLayout {
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 3
                 radius: Kirigami.Units.smallSpacing
                 color: Qt.rgba(root.colorR / 255.0, root.colorG / 255.0, root.colorB / 255.0, 1.0)
-                border.color: Kirigami.Theme.textColor
-                border.width: 1
+                border.color: activeFocus ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
+                border.width: activeFocus ? 2 : 1
                 opacity: root.brightness / 100.0
+                activeFocusOnTab: true
+                Accessible.role: Accessible.Button
+                Accessible.name: "Change LED color"
+                Keys.onPressed: function(event) {
+                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                        openColorDialog()
+                        event.accepted = true
+                    }
+                }
 
                 PlasmaComponents.Label {
                     anchors.centerIn: parent
@@ -406,28 +394,19 @@ ColumnLayout {
                            ? "black" : "white"
                     font.family: "monospace"
                 }
-            }
 
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Kirigami.Units.smallSpacing
-
-                PlasmaComponents.Button {
-                    text: "Pick color…"
-                    icon.name: "color-picker"
+                MouseArea {
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: {
-                        colorDialog.selectedColor = Qt.rgba(root.colorR / 255.0, root.colorG / 255.0, root.colorB / 255.0, 1.0)
-                        colorDialog.open()
+                        parent.forceActiveFocus()
+                        openColorDialog()
                     }
-                }
 
-                PlasmaComponents.TextField {
-                    id: colorInput
-                    Layout.fillWidth: true
-                    placeholderText: "#ff8800 or 255, 136, 0"
-                    Component.onCompleted: text = currentColorHex()
-                    onAccepted: applyColorInput()
-                    onEditingFinished: applyColorInput()
+                    PlasmaComponents.ToolTip {
+                        text: "Click to change color"
+                    }
                 }
             }
 
@@ -435,13 +414,6 @@ ColumnLayout {
                 id: colorDialog
                 title: "Choose LED color"
                 onAccepted: applyColor(selectedColor.r * 255, selectedColor.g * 255, selectedColor.b * 255)
-            }
-
-            Connections {
-                target: root
-                function onColorRChanged() { if (!colorInput.activeFocus) colorInput.text = currentColorHex() }
-                function onColorGChanged() { if (!colorInput.activeFocus) colorInput.text = currentColorHex() }
-                function onColorBChanged() { if (!colorInput.activeFocus) colorInput.text = currentColorHex() }
             }
 
             // Brightness
