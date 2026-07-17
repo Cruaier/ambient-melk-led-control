@@ -1,10 +1,10 @@
 # Ambient MELK LED Control
 
-A Linux-based solution to control **MELK-OA** (ELK-BLEDOM family) Bluetooth LED strips with ambient screen color mode and a KDE Plasma 6 widget.
+A Linux-based solution to control **MELK-OA** (ELK-BLEDOM family) Bluetooth LED lights with ambient screen color mode and a KDE Plasma 6 widget.
 
 ## Features
 
-- **Power Control** — Turn LED strips on/off via Bluetooth Low Energy
+- **Power Control** — Turn LED lights on/off via Bluetooth Low Energy
 - **Direct Mode** — Set static colors (RGB) and brightness
 - **Ambient Mode** — Automatically sync LED color to your screen content (Wayland-compatible)
 - **Plasma 6 Widget** — Control everything from your KDE panel
@@ -52,10 +52,10 @@ git clone https://github.com/Cruaier/ambient-melk-led-control.git
 cd ambient-melk-led-control
 
 # Standard installation (includes Plasma widget)
-bash scripts/install.sh
+./scripts/install.sh
 
 # Installation without the Plasma widget (e.g. for non-KDE environments)
-bash scripts/install.sh --skip-plasma
+./scripts/install.sh --skip-plasma
 ```
 
 The install script will:
@@ -69,10 +69,10 @@ The install script will:
 
 ```bash
 # Remove the service, virtual environment, CLI symlinks, and Plasma widget
-bash scripts/uninstall.sh
+./scripts/uninstall.sh
 
 # Also remove user configuration at ~/.config/melk-led
-bash scripts/uninstall.sh --purge-config
+./scripts/uninstall.sh --purge-config
 ```
 
 ## Usage
@@ -86,7 +86,7 @@ melk-led scan
 # Connect to your LED strip
 melk-led connect AA:BB:CC:DD:EE:FF
 
-# Connect and save it for daemon auto-connect on startup
+# Connect and save it for automatic startup/resume reconnection
 melk-led connect --auto-connect AA:BB:CC:DD:EE:FF
 
 # Power on
@@ -109,52 +109,18 @@ melk-led ambient --stop
 melk-led status
 ```
 
-## Configuration
-
-Edit `~/.config/melk-led/config.yaml`:
-
-```yaml
-device:
-  address: "AA:BB:CC:DD:EE:FF" # Your device's BLE address
-  auto_connect: true
-  reconnect_interval: 30
-
-ambient:
-  fps: 10 # Update rate (1-60)
-  algorithm: "dominant" # "average" or "dominant"
-  smoothing: 0.3 # Transition smoothing (0.0-1.0)
-
-bluetooth:
-  scan_timeout: 10
-  write_uuid: "auto" # Auto-detect or specify UUID
-
-system:
-  # Also applies before sleep and hibernation.
-  turn_off_on_suspend_or_shutdown: true
-```
-
-`system.turn_off_on_suspend_or_shutdown` defaults to `true`. Set it to `false` to leave the LEDs unchanged when the computer shuts down, sleeps, or hibernates.
-
-All settings can be overridden via environment variables with the `MELK_LED_` prefix:
-
-```bash
-MELK_LED_DEVICE_ADDRESS=AA:BB:CC:DD:EE:FF
-MELK_LED_AMBIENT_FPS=15
-MELK_LED_AMBIENT_ALGORITHM=average
-```
-
 ## Supported Devices
 
 Any BLE LED controller from the ELK-BLEDOM family:
 
-| Device Prefix                 | Status       |
-| ----------------------------- | ------------ |
-| MELK-OA\*                     | ✅ Supported |
-| MELK-OC*, MELK-OF*, MELK-OG\* | ✅ Supported |
-| ELK-BLEDOM, ELK-BLEDOB        | ✅ Supported |
-| ELK-BULB, ELK-BTC, ELK-LAMPL  | ✅ Supported |
-| LEDBLE, LED-                  | ✅ Supported |
-| JACKYLED, XROCKER             | ✅ Supported |
+| Device Prefix                 |
+| ----------------------------- |
+| MELK-OA\*                     |
+| MELK-OC*, MELK-OF*, MELK-OG\* |
+| ELK-BLEDOM, ELK-BLEDOB        |
+| ELK-BULB, ELK-BTC, ELK-LAMPL  |
+| LEDBLE, LED-                  |
+| JACKYLED, XROCKER             |
 
 ## Troubleshooting
 

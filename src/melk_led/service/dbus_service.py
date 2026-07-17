@@ -63,6 +63,9 @@ class MelkLEDInterface:
         self._state = StateManager()
         self._controller: LEDController | None = None
         self._ambient: AmbientEngine | None = None
+        self._auto_reconnect_enabled = bool(
+            settings.device.auto_connect and settings.device.address
+        )
 
         # Register state change handler
         self._state.on_change(self._on_state_changed)
@@ -177,7 +180,16 @@ class MelkLEDInterface:
 
     def Connect(self, address: Str) -> Bool:
         """Connect to a MELK-OA device by BLE address."""
+        if (
+            self._controller
+            and self._controller.is_connected
+            and self._controller.address.lower() == address.lower()
+        ):
+            return True
+
         logger.info("Connecting to %s...", address)
+        if self._controller:
+            self._disconnect(allow_reconnect=True)
 
         connect_timeout = self._settings.bluetooth.connect_timeout
         connection = BLEConnection(
@@ -222,6 +234,7 @@ class MelkLEDInterface:
         """Save a device address and enable daemon auto-connect."""
         try:
             path = save_auto_connect_device(self._settings, address)
+            self._auto_reconnect_enabled = True
             logger.info("Saved auto-connect device %s to %s", address, path)
             return True
         except Exception as exc:
@@ -230,17 +243,8 @@ class MelkLEDInterface:
             return False
 
     def Disconnect(self) -> Bool:
-        """Disconnect from the current device."""
-        if self._ambient and self._ambient.is_running:
-            self._run_async(self._ambient.stop())
-
-        if self._controller:
-            self._run_async(self._controller.disconnect())
-            self._controller = None
-
-        self._state.set_disconnected()
-        self.DeviceDisconnected()
-        return True
+        """Disconnect from the current device and pause automatic reconnects."""
+        return self._disconnect(allow_reconnect=False)
 
     # ── D-Bus Signals ──────────────────────────────────────────────
 
@@ -271,6 +275,32 @@ class MelkLEDInterface:
         if self._controller is None or not self._controller.is_connected:
             logger.warning("No device connected")
             return False
+        return True
+
+    def _auto_connect(self) -> bool:
+        """Connect to the configured device when automatic reconnect is armed."""
+        if not self._auto_reconnect_enabled:
+            return True
+        if self._controller and self._controller.is_connected:
+            return True
+        return bool(self.Connect(self._settings.device.address))
+
+    def _disconnect(self, allow_reconnect: bool) -> bool:
+        """Disconnect while optionally keeping automatic reconnect armed."""
+        self._auto_reconnect_enabled = allow_reconnect and bool(
+            self._settings.device.auto_connect and self._settings.device.address
+        )
+
+        if self._ambient and self._ambient.is_running:
+            self._run_async(self._ambient.stop())
+        self._ambient = None
+
+        if self._controller:
+            self._run_async(self._controller.disconnect())
+            self._controller = None
+
+        self._state.set_disconnected()
+        self.DeviceDisconnected()
         return True
 
     def _run_async(self, coro: Any, timeout: float = 30) -> Any:
@@ -331,12 +361,11 @@ class MelkLEDInterface:
         """
         logger.warning("BLE device disconnected unexpectedly")
 
-        # Stop ambient engine if running
+        # Bleak invokes this callback on the asyncio thread, so stopping the
+        # ambient engine must be scheduled rather than blocking that same loop.
         if self._ambient and self._ambient.is_running:
-            try:
-                self._run_async(self._ambient.stop())
-            except Exception:
-                pass
+            ambient = self._ambient
+            self._loop.call_soon_threadsafe(self._loop.create_task, ambient.stop())
             self._ambient = None
 
         self._controller = None

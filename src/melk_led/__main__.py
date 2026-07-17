@@ -54,21 +54,34 @@ def main() -> None:
         # Create and register D-Bus service
         service = create_dbus_service(settings=settings, loop=loop)
 
-        # Auto-connect if configured
-        if settings.device.auto_connect and settings.device.address:
-            logger.info("Auto-connecting to %s...", settings.device.address)
-            try:
-                service.Connect(settings.device.address)
-            except Exception as exc:
-                logger.error("Auto-connect failed: %s", exc)
-
         # Run the GLib main loop for D-Bus
         from gi.repository import Gio, GLib
 
         main_loop = GLib.MainLoop()
+        auto_connect = bool(settings.device.auto_connect and settings.device.address)
 
-        # logind emits this before both suspend and hibernation.
-        if settings.system.turn_off_on_suspend_or_shutdown:
+        def _auto_connect() -> bool:
+            """Try once; returning true keeps the GLib retry timer active."""
+            try:
+                if not service._auto_connect():
+                    logger.warning(
+                        "Will retry auto-connect to %s in %d seconds",
+                        settings.device.address,
+                        settings.device.reconnect_interval,
+                    )
+            except Exception as exc:
+                logger.error("Auto-connect failed: %s", exc)
+            return True
+
+        if auto_connect:
+            GLib.idle_add(_auto_connect)
+            GLib.timeout_add_seconds(
+                settings.device.reconnect_interval,
+                _auto_connect,
+            )
+
+        # logind emits this before and after both suspend and hibernation.
+        if settings.system.turn_off_on_suspend_or_shutdown or auto_connect:
             try:
                 system_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
 
@@ -80,8 +93,15 @@ def main() -> None:
                     _signal_name,
                     parameters,
                 ) -> None:
-                    if parameters.unpack()[0]:
-                        _turn_off_for_system_power_event(service, "sleep")
+                    going_to_sleep = parameters.unpack()[0]
+                    if going_to_sleep:
+                        if settings.system.turn_off_on_suspend_or_shutdown:
+                            _turn_off_for_system_power_event(service, "sleep")
+                        if auto_connect:
+                            service._disconnect(allow_reconnect=True)
+                    elif auto_connect:
+                        logger.info("System resumed; reconnecting to configured device")
+                        _auto_connect()
 
                 system_bus.signal_subscribe(
                     "org.freedesktop.login1",

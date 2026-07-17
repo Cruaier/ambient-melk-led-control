@@ -6,7 +6,7 @@ device:
   # Leave empty to scan and use the first discovered device.
   address: ""
 
-  # Automatically connect to the device when the daemon starts.
+  # Automatically connect at startup and reconnect after resume or connection loss.
   auto_connect: true
 
   # Seconds between reconnection attempts if the device disconnects.

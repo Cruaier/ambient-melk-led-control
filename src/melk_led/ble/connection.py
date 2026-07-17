@@ -127,15 +127,17 @@ class BLEConnection:
     async def disconnect(self) -> None:
         """Disconnect from the device."""
         async with self._lock:
-            if self._client and self._client.is_connected:
-                logger.info("Disconnecting from %s...", self.address)
-                try:
-                    await self._client.disconnect()
-                except Exception as exc:
-                    logger.warning("Error during disconnect: %s", exc)
+            client = self._client
             self._connected = False
             self._client = None
             self._write_uuid = None
+
+            if client and client.is_connected:
+                logger.info("Disconnecting from %s...", self.address)
+                try:
+                    await client.disconnect()
+                except Exception as exc:
+                    logger.warning("Error during disconnect: %s", exc)
 
     async def write(self, data: bytes, retries: int = 2) -> bool:
         """Write data to the device's write characteristic.
@@ -221,8 +223,13 @@ class BLEConnection:
 
     def _on_disconnect(self, client: BleakClient) -> None:
         """Callback invoked when the BLE device disconnects unexpectedly."""
+        if client is not self._client:
+            return
+
         logger.warning("Device %s disconnected.", self.address)
         self._connected = False
+        self._client = None
+        self._write_uuid = None
         if self._on_disconnect_cb:
             try:
                 self._on_disconnect_cb()
