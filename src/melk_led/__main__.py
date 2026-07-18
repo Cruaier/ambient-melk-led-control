@@ -80,7 +80,7 @@ def main() -> None:
                 _auto_connect,
             )
 
-        # logind emits this before and after both suspend and hibernation.
+        # logind emits these before and after sleep and shutdown transitions.
         if settings.system.turn_off_on_suspend_or_shutdown or auto_connect:
             try:
                 system_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
@@ -112,8 +112,31 @@ def main() -> None:
                     Gio.DBusSignalFlags.NONE,
                     _on_prepare_for_sleep,
                 )
+
+                if settings.system.turn_off_on_suspend_or_shutdown:
+
+                    def _on_prepare_for_shutdown(
+                        _connection,
+                        _sender_name,
+                        _object_path,
+                        _interface_name,
+                        _signal_name,
+                        parameters,
+                    ) -> None:
+                        if parameters.unpack()[0]:
+                            _turn_off_for_system_power_event(service, "shutdown")
+
+                    system_bus.signal_subscribe(
+                        "org.freedesktop.login1",
+                        "org.freedesktop.login1.Manager",
+                        "PrepareForShutdown",
+                        "/org/freedesktop/login1",
+                        None,
+                        Gio.DBusSignalFlags.NONE,
+                        _on_prepare_for_shutdown,
+                    )
             except GLib.Error as exc:
-                logger.warning("Could not subscribe to logind sleep events: %s", exc)
+                logger.warning("Could not subscribe to logind power events: %s", exc)
 
         # Handle shutdown signals
         def _shutdown(signum: int, frame: object) -> None:
