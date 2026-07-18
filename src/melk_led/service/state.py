@@ -29,6 +29,7 @@ class LEDState:
 
     connected_device: str = ""
     available_devices: list[str] = field(default_factory=list)
+    capture_screen: str = ""
     last_error: str = ""
 
     def to_dict(self) -> dict:
@@ -46,6 +47,7 @@ class LEDState:
             "brightness": get_variant(UInt32, self.brightness),
             "connected_device": get_variant(Str, self.connected_device),
             "available_devices": get_variant(List[Str], self.available_devices),
+            "capture_screen": get_variant(Str, self.capture_screen),
             "last_error": get_variant(Str, self.last_error),
         }
 
@@ -89,12 +91,14 @@ class StateManager:
             self._state.mode = "direct"
         elif not powered:
             self._state.mode = "off"
+            self._state.capture_screen = ""
         self._notify()
 
     def set_color(self, r: int, g: int, b: int) -> None:
         """Update the current color."""
         self._state.color = (r, g, b)
         self._state.mode = "direct"
+        self._state.capture_screen = ""
         self._notify()
 
     def set_brightness(self, level: int) -> None:
@@ -102,12 +106,14 @@ class StateManager:
         self._state.brightness = max(0, min(100, level))
         self._notify()
 
-    def set_ambient_mode(self, active: bool) -> None:
-        """Toggle ambient mode."""
+    def set_ambient_mode(self, active: bool, capture_screen: str = "") -> None:
+        """Toggle ambient mode and track its active capture source."""
         if active:
             self._state.mode = "ambient"
+            self._state.capture_screen = capture_screen
         else:
             self._state.mode = "direct" if self._state.is_powered else "off"
+            self._state.capture_screen = ""
         self._notify()
 
     def set_ambient_color(self, r: int, g: int, b: int) -> None:
@@ -125,6 +131,7 @@ class StateManager:
     def set_disconnected(self) -> None:
         """Mark the device as disconnected without forgetting desired LED state."""
         self._state.connected_device = ""
+        self._state.capture_screen = ""
         self._notify()
 
     def set_error(self, message: str) -> None:

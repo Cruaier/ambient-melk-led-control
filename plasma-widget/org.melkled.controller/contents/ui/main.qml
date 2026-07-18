@@ -26,6 +26,7 @@ PlasmoidItem {
     property int brightness: 100
     property string connectedDevice: ""
     property bool isConnected: false
+    property string captureScreen: ""
     property string lastError: ""
 
     // Scan state
@@ -61,7 +62,7 @@ PlasmoidItem {
     function isAllowedDBusMethod(method) {
         return [
             "PowerOn", "PowerOff", "SetColor", "SetBrightness",
-            "StartAmbient", "StopAmbient", "GetState", "Scan",
+            "StartAmbient", "StopAmbient", "ReselectCaptureScreen", "GetState", "Scan",
             "Connect", "SetAutoConnectDevice", "Disconnect"
         ].indexOf(method) !== -1
     }
@@ -72,7 +73,10 @@ PlasmoidItem {
 
     function buildDBusCmd(method, args) {
         var cmd = "gdbus call --session"
-            + " --dest " + serviceName
+        if (method === "StartAmbient" || method === "ReselectCaptureScreen") {
+            cmd += " --timeout 130"
+        }
+        cmd += " --dest " + serviceName
             + " --object-path " + objectPath
             + " --method " + interfaceName + "." + method
 
@@ -187,10 +191,11 @@ PlasmoidItem {
     }
 
 
-    function startAmbient() {
+    function startAmbient(forcePrompt) {
         scanError = ""
         lastError = ""
-        callDBus("StartAmbient", "", function(stdout, stderr, exitCode) {
+        var method = forcePrompt ? "ReselectCaptureScreen" : "StartAmbient"
+        callDBus(method, "", function(stdout, stderr, exitCode) {
             if (exitCode !== 0 || stderr.indexOf("Error") >= 0 || dbusReturnedFalse(stdout)) {
                 callDBus("GetState", "", function(stateStdout, stateStderr, stateExitCode) {
                     var reason = stderr || "screen capture unavailable"
@@ -206,7 +211,12 @@ PlasmoidItem {
             }
             currentMode = "ambient"
             isPowered = true
+            refreshState()
         })
+    }
+
+    function reselectCaptureScreen() {
+        startAmbient(true)
     }
 
     function stopAmbient() {
@@ -350,6 +360,9 @@ PlasmoidItem {
                 brightness = state["brightness"]
             }
 
+            if (state.hasOwnProperty("capture_screen")) {
+                captureScreen = state["capture_screen"]
+            }
             if (state.hasOwnProperty("last_error")) {
                 lastError = state["last_error"]
             }

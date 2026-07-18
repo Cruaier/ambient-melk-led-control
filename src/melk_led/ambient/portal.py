@@ -10,9 +10,11 @@ actual frame grabbing.
 A restore token is persisted so the permission dialog only appears once.
 """
 
+import json
 import logging
 import os
 import secrets
+import subprocess
 import time
 
 from gi.repository import Gio, GLib
@@ -76,10 +78,11 @@ class ScreenCastSession:
     portal session alive until :meth:`close` is called.
     """
 
-    def __init__(self, conn, session_handle, streams):
+    def __init__(self, conn, session_handle, streams, description: str):
         self._conn = conn
         self._session_handle = session_handle
         self.streams = streams  # list[(fd, node_id, width, height)]
+        self.description = description
 
     def close(self) -> None:
         """Close the portal session, tearing down the PipeWire streams."""
@@ -187,11 +190,67 @@ class _Portal:
         return fd_list.get(index)
 
 
-def open_monitors(all_monitors: bool = True) -> ScreenCastSession:
+def _kscreen_outputs() -> list[dict]:
+    try:
+        result = subprocess.run(
+            ["kscreen-doctor", "-j"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        return json.loads(result.stdout).get("outputs", [])
+    except (FileNotFoundError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+        logger.debug("Could not read KDE monitor names: %s", exc)
+        return []
+
+
+def _monitor_name(props: dict, outputs: list[dict]) -> str:
+    source_id = str(props.get("id", "")).strip()
+    for output in outputs:
+        if output.get("enabled") and output.get("name") == source_id:
+            return source_id
+
+    position = props.get("position")
+    if position:
+        for output in outputs:
+            pos = output.get("pos", {})
+            if output.get("enabled") and tuple(position) == (
+                pos.get("x"),
+                pos.get("y"),
+            ):
+                return str(output["name"])
+
+    width, height = props.get("size", (0, 0))
+    matches = []
+    for output in outputs:
+        size = output.get("size", {})
+        scale = output.get("scale") or 1
+        logical_size = (
+            round(size.get("width", 0) / scale),
+            round(size.get("height", 0) / scale),
+        )
+        if output.get("enabled") and all(
+            abs(actual - expected) <= 1
+            for actual, expected in zip((width, height), logical_size)
+        ):
+            matches.append(str(output["name"]))
+    return matches[0] if len(matches) == 1 else "Unknown monitor"
+
+
+def _describe_streams(raw_streams, outputs: list[dict] | None = None) -> str:
+    outputs = _kscreen_outputs() if outputs is None else outputs
+    return ", ".join(_monitor_name(props, outputs) for _node_id, props in raw_streams)
+
+
+def open_monitors(
+    all_monitors: bool = True, force_prompt: bool = False
+) -> ScreenCastSession:
     """Negotiate a ScreenCast session capturing whole monitors.
 
     Args:
         all_monitors: Allow selecting multiple monitors at once.
+        force_prompt: Ignore the restore token and show the source picker.
 
     Returns:
         A :class:`ScreenCastSession` with one or more PipeWire streams.
@@ -227,7 +286,7 @@ def open_monitors(all_monitors: bool = True) -> ScreenCastSession:
             "cursor_mode": GLib.Variant("u", _CURSOR_HIDDEN),
             "persist_mode": GLib.Variant("u", _PERSIST_PERSISTENT),
         }
-        restore_token = _load_restore_token()
+        restore_token = None if force_prompt else _load_restore_token()
         if restore_token:
             options["restore_token"] = GLib.Variant("s", restore_token)
         portal._call_request("SelectSources", "(oa{sv})", (session_handle,), options)
@@ -248,6 +307,8 @@ def open_monitors(all_monitors: bool = True) -> ScreenCastSession:
             streams.append((fd, int(node_id), int(width), int(height)))
 
         logger.info("ScreenCast portal opened %d monitor stream(s)", len(streams))
-        return ScreenCastSession(conn, session_handle, streams)
+        return ScreenCastSession(
+            conn, session_handle, streams, _describe_streams(raw_streams)
+        )
     finally:
         ctx.pop_thread_default()

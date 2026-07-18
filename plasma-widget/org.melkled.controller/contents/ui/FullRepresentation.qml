@@ -4,7 +4,8 @@
  * Contains:
  *   - Power toggle
  *   - Mode tabs (Direct / Ambient)
- *   - Direct mode: color picker and brightness slider
+ *   - Shared brightness control
+ *   - Direct mode: color picker
  *   - Ambient mode: start/stop, live color preview
  *   - Device connection controls
  */
@@ -332,6 +333,37 @@ ColumnLayout {
         }
     }
 
+    // ── Brightness ────────────────────────────────────────────
+
+    RowLayout {
+        Layout.fillWidth: true
+        visible: root.isConnected
+        enabled: root.isPowered && root.isConnected
+
+        Kirigami.Icon {
+            source: "brightness-low"
+            Layout.preferredWidth: Kirigami.Units.iconSizes.small
+            Layout.preferredHeight: Kirigami.Units.iconSizes.small
+        }
+        Slider {
+            id: brightnessSlider
+            Layout.fillWidth: true
+            from: 0; to: 100; stepSize: 5
+            snapMode: Slider.SnapAlways
+            value: root.brightness
+            onMoved: root.setBrightness(Math.round(value / 5) * 5)
+        }
+        Kirigami.Icon {
+            source: "brightness-high"
+            Layout.preferredWidth: Kirigami.Units.iconSizes.small
+            Layout.preferredHeight: Kirigami.Units.iconSizes.small
+        }
+        PlasmaComponents.Label {
+            text: Math.round(brightnessSlider.value) + "%"
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+        }
+    }
+
     Kirigami.Separator {
         Layout.fillWidth: true
         visible: root.isConnected
@@ -416,32 +448,6 @@ ColumnLayout {
                 onAccepted: applyColor(selectedColor.r * 255, selectedColor.g * 255, selectedColor.b * 255)
             }
 
-            // Brightness
-            RowLayout {
-                Layout.fillWidth: true
-                Kirigami.Icon {
-                    source: "brightness-low"
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                }
-                Slider {
-                    id: brightnessSlider
-                    Layout.fillWidth: true
-                    from: 0; to: 100; stepSize: 5
-                    snapMode: Slider.SnapAlways
-                    value: root.brightness
-                    onMoved: root.setBrightness(Math.round(value / 5) * 5)
-                }
-                Kirigami.Icon {
-                    source: "brightness-high"
-                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
-                }
-                PlasmaComponents.Label {
-                    text: Math.round(brightnessSlider.value) + "%"
-                    Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
-                }
-            }
 
 
         }
@@ -452,6 +458,42 @@ ColumnLayout {
             id: ambientPanel
             spacing: Kirigami.Units.largeSpacing
             enabled: root.isPowered && root.isConnected
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+
+                PlasmaComponents.Label {
+                    Layout.fillWidth: true
+                    text: root.currentMode === "ambient"
+                        ? "Capturing: " + (root.captureScreen || "Selected screen")
+                        : "Capturing: Not active"
+                    wrapMode: Text.WordWrap
+                }
+
+                PlasmaComponents.Button {
+                    text: "Choose Again"
+                    onClicked: root.reselectCaptureScreen()
+                    PlasmaComponents.ToolTip {
+                        text: "Ask which screen to capture"
+                    }
+                }
+            }
+
+            // Start/Stop button
+            PlasmaComponents.Button {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 3
+                text: root.currentMode === "ambient" ? "⏹ Stop Ambient" : "🌈 Start Ambient"
+                highlighted: root.currentMode === "ambient"
+                onClicked: {
+                    if (root.currentMode === "ambient") {
+                        root.stopAmbient()
+                    } else {
+                        root.startAmbient()
+                    }
+                }
+            }
 
             // Current ambient color preview
             Rectangle {
@@ -498,21 +540,6 @@ ColumnLayout {
                 }
             }
 
-            // Start/Stop button
-            PlasmaComponents.Button {
-                Layout.fillWidth: true
-                Layout.preferredHeight: Kirigami.Units.gridUnit * 3
-                text: root.currentMode === "ambient" ? "⏹ Stop Ambient" : "🌈 Start Ambient"
-                highlighted: root.currentMode === "ambient"
-                onClicked: {
-                    if (root.currentMode === "ambient") {
-                        root.stopAmbient()
-                    } else {
-                        root.startAmbient()
-                    }
-                }
-            }
-
             PlasmaComponents.Label {
                 Layout.fillWidth: true
                 visible: root.lastError.length > 0
@@ -522,16 +549,6 @@ ColumnLayout {
                 horizontalAlignment: Text.AlignHCenter
             }
 
-            // Info text
-            PlasmaComponents.Label {
-                Layout.fillWidth: true
-                text: root.currentMode === "ambient"
-                    ? "Ambient mode is active.\nLED color follows your screen content."
-                    : "Start ambient mode to sync LED\ncolor with your screen content."
-                opacity: 0.6
-                wrapMode: Text.WordWrap
-                horizontalAlignment: Text.AlignHCenter
-            }
 
         }
     }

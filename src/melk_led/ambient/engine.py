@@ -55,6 +55,7 @@ class AmbientEngine:
         self._current_color: tuple[int, int, int] = (0, 0, 0)
         self._reported_first_frame = False
         self._missing_frame_count = 0
+        self.capture_screen = ""
         self.last_error = ""
 
     @property
@@ -67,7 +68,7 @@ class AmbientEngine:
         """Get the current ambient color being displayed."""
         return self._current_color
 
-    async def start(self) -> bool:
+    async def start(self, force_prompt: bool = False) -> bool:
         """Start the ambient capture loop.
 
         Returns:
@@ -79,13 +80,14 @@ class AmbientEngine:
 
         # Initialize screen capture
         self._capture = ScreenCapture()
-        if not await self._capture.initialize():
+        if not await self._capture.initialize(force_prompt=force_prompt):
             self.last_error = (
                 self._capture.last_error or "Failed to initialize screen capture"
             )
             logger.error(self.last_error)
             return False
 
+        self.capture_screen = self._capture.capture_screen
         self._running = True
         self._task = asyncio.create_task(self._loop())
         logger.info(
@@ -110,6 +112,7 @@ class AmbientEngine:
         if self._capture:
             await self._capture.cleanup()
             self._capture = None
+        self.capture_screen = ""
 
         logger.info("Ambient engine stopped")
 

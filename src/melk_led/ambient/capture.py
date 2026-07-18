@@ -75,9 +75,10 @@ class ScreenCapture:
         self._session: portal.ScreenCastSession | None = None
         self._streams: list = []
         self._initialized = False
+        self.capture_screen = ""
         self.last_error = ""
 
-    async def initialize(self) -> bool:
+    async def initialize(self, force_prompt: bool = False) -> bool:
         """Negotiate the portal and start the PipeWire streams.
 
         The first time this runs it triggers the xdg-desktop-portal picker so
@@ -94,7 +95,7 @@ class ScreenCapture:
 
         try:
             # The portal picker blocks on user input, so run it off the loop.
-            session = await asyncio.to_thread(portal.open_monitors, True)
+            session = await asyncio.to_thread(portal.open_monitors, True, force_prompt)
         except portal.PortalError as exc:
             self.last_error = str(exc)
             logger.error("Screen capture init failed: %s", exc)
@@ -115,6 +116,7 @@ class ScreenCapture:
         self._session = session
         self._streams = streams
         self._initialized = True
+        self.capture_screen = session.description
         self.last_error = ""
         logger.info("Screen capture initialized (%d monitor stream(s))", len(streams))
         return True
@@ -154,3 +156,4 @@ class ScreenCapture:
             self._session.close()
             self._session = None
         self._initialized = False
+        self.capture_screen = ""

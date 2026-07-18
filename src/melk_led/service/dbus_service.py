@@ -119,16 +119,24 @@ class MelkLEDInterface:
         return result
 
     def StartAmbient(self) -> Bool:
-        """Start ambient mode, capturing whole monitors via the portal."""
+        """Start ambient mode, reusing the saved portal selection."""
+        return self._start_ambient(force_prompt=False)
+
+    def ReselectCaptureScreen(self) -> Bool:
+        """Show the portal picker again and restart ambient capture."""
+        return self._start_ambient(force_prompt=True)
+
+    def _start_ambient(self, force_prompt: bool) -> bool:
         if not self._ensure_connected():
             return False
         controller = self._controller
         if controller is None:
             return False
 
-        # Stop existing ambient engine
         if self._ambient and self._ambient.is_running:
             self._run_async(self._ambient.stop())
+        if self._state.state.mode == "ambient":
+            self._state.set_ambient_mode(False)
 
         if not self._state.state.is_powered:
             result = self._run_async(controller.power_on())
@@ -146,10 +154,12 @@ class MelkLEDInterface:
             on_color_change=self._on_ambient_color,
         )
 
-        result = self._run_async(self._ambient.start())
+        result = self._run_async(
+            self._ambient.start(force_prompt=force_prompt), timeout=130
+        )
         if result:
             self._state.set_error("")
-            self._state.set_ambient_mode(True)
+            self._state.set_ambient_mode(True, self._ambient.capture_screen)
         else:
             last_error = (
                 self._ambient.last_error or "Failed to initialize screen capture"
@@ -331,7 +341,10 @@ class MelkLEDInterface:
                     downscale_width=self._settings.ambient.downscale_width,
                     on_color_change=self._on_ambient_color,
                 )
-                return bool(self._run_async(self._ambient.start()))
+                restored = bool(self._run_async(self._ambient.start(), timeout=130))
+                if restored:
+                    self._state.set_ambient_mode(True, self._ambient.capture_screen)
+                return restored
 
             return bool(self._run_async(controller.set_color(*state.color)))
 
