@@ -60,8 +60,8 @@ def main() -> None:
         main_loop = GLib.MainLoop()
         auto_connect = bool(settings.device.auto_connect and settings.device.address)
 
-        def _auto_connect() -> bool:
-            """Try once; returning true keeps the GLib retry timer active."""
+        def _auto_connect(repeat: bool = True) -> bool:
+            """Try once; repeat when invoked by the GLib retry timer."""
             try:
                 if not service._auto_connect():
                     logger.warning(
@@ -71,10 +71,10 @@ def main() -> None:
                     )
             except Exception as exc:
                 logger.error("Auto-connect failed: %s", exc)
-            return True
+            return repeat
 
         if auto_connect:
-            GLib.idle_add(_auto_connect)
+            GLib.idle_add(_auto_connect, False)
             GLib.timeout_add_seconds(
                 settings.device.reconnect_interval,
                 _auto_connect,
