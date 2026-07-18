@@ -10,38 +10,40 @@ A Linux-based solution to control **MELK-OA** (ELK-BLEDOM family) Bluetooth LED 
 - **Plasma 6 Widget** — Control everything from your KDE panel
 - **CLI Tool** — Full command-line interface for scripting and headless usage
 
+## Plasma Widget
+
+| Direct color control                                                       | Ambient screen capture                                                       |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| ![Direct mode in the MELK LED Controller Plasma widget](assets/direct.png) | ![Ambient mode in the MELK LED Controller Plasma widget](assets/ambient.png) |
+
 ## Architecture
 
 ```
-┌─────────────┐  ┌─────────────┐
-│ Plasma 6    │  │   CLI Tool  │
-│ Widget      │  │  melk-led   │
-└──────┬──────┘  └──────┬──────┘
-       │  D-Bus Session │
-       │      Bus       │
-┌──────┴────────────────┴──────┐
-│     melk-led-daemon          │
-│  org.melkled.Controller      │
-├──────────────────────────────┤
-│  BLE Manager  │  Ambient     │
-│  (bleak)      │  Engine      │
-│               │  (PipeWire)  │
-└───────┬───────┴──────┬───────┘
-        │              │
-   Bluetooth      Screen Capture
-        │         (xdg-portal)
-   ┌────┴────┐
-   │ MELK-OA │
-   │ LED     │
-   └─────────┘
+┌─────────────────┐  ┌───────────────┐
+│ Plasma 6 Widget │  │ CLI: melk-led │
+└──────┬──────────┘  └──────┬────────┘
+       │  D-Bus Session     │
+       │      Bus           │
+┌──────┴────────────────────┴──────┐
+│         melk-led-daemon          │
+├──────────────────────────────────┤
+│  BLE Manager    │ Ambient Engine │
+│  (bleak)        │ (PipeWire)     │
+└───────┬─────────┴────────┬───────┘
+        │                  │
+    Bluetooth        Screen Capture
+        │             (xdg-portal)
+ ┌──────┴──────┐
+ │ MELK-OA LED │
+ └─────────────┘
 ```
 
 ## Requirements
 
-- **Linux** with Bluetooth Low Energy support (BlueZ ≥ 5.55)
-- **Python** ≥ 3.10
+- **Linux** with Bluetooth Low Energy support (BlueZ ≥ 5.55) and a systemd user session
+- **Python** ≥ 3.10 with `venv` support
 - **PipeWire** and **xdg-desktop-portal** (for ambient mode on Wayland)
-- **KDE Plasma 6** (for the widget; optional)
+- **KDE Plasma 6** and `kpackagetool6` (for the widget; optional)
 
 ## Quick Start
 
@@ -89,8 +91,9 @@ melk-led connect AA:BB:CC:DD:EE:FF
 # Connect and save it for automatic startup/resume reconnection
 melk-led connect --auto-connect AA:BB:CC:DD:EE:FF
 
-# Power on
+# Power on or off
 melk-led on
+melk-led off
 
 # Set a color
 melk-led color 255 0 128
@@ -105,22 +108,35 @@ melk-led ambient
 # Stop ambient mode
 melk-led ambient --stop
 
-# Check status
+# Check status, or disconnect
 melk-led status
+melk-led disconnect
+```
+
+## Configuration
+
+The installer creates `~/.config/melk-led/config.yaml`. It contains device auto-connect, ambient color extraction, Bluetooth timeout, and suspend/shutdown behavior settings. After editing it manually, restart the daemon:
+
+```bash
+systemctl --user restart melk-led-daemon
 ```
 
 ## Supported Devices
 
-Any BLE LED controller from the ELK-BLEDOM family:
+Device discovery recognizes these advertised name prefixes:
 
-| Device Prefix                 |
-| ----------------------------- |
-| MELK-OA\*                     |
-| MELK-OC*, MELK-OF*, MELK-OG\* |
-| ELK-BLEDOM, ELK-BLEDOB        |
-| ELK-BULB, ELK-BTC, ELK-LAMPL  |
-| LEDBLE, LED-                  |
-| JACKYLED, XROCKER             |
+- `MELK`
+- `ELK-BLE`
+- `ELK-BULB`
+- `ELK-BTC`
+- `ELK-LAMPL`
+- `LEDBLE`
+- `LED-`
+- `JACKYLED`
+- `XROCKER`
+- `DMRRBA`
+
+Controllers must also use a compatible ELK-BLEDOM command protocol and writable GATT characteristic.
 
 ## Troubleshooting
 
@@ -139,4 +155,4 @@ Any BLE LED controller from the ELK-BLEDOM family:
 
 ## License
 
-MIT
+[MIT](LICENSE)
