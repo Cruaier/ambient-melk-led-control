@@ -7,6 +7,7 @@ auto-connects to a configured device.
 
 import asyncio
 import logging
+import os
 import signal
 import sys
 import threading
@@ -31,7 +32,10 @@ def _turn_off_for_system_power_event(service: MelkLEDInterface, event: str) -> N
     """Turn off the LEDs before the host changes power state."""
     logger.info("System %s detected; turning off LEDs", event)
     try:
-        service.PowerOff()
+        if not service._power_off_for_system_power_event():
+            logger.warning(
+                "Could not turn off LEDs before %s: device is disconnected", event
+            )
     except Exception as exc:
         logger.warning("Could not turn off LEDs before %s: %s", event, exc)
 
@@ -59,6 +63,7 @@ def main() -> None:
 
         main_loop = GLib.MainLoop()
         auto_connect = bool(settings.device.auto_connect and settings.device.address)
+        shutdown_power_event_handled = False
 
         def _auto_connect(repeat: bool = True) -> bool:
             """Try once; repeat when invoked by the GLib retry timer."""
@@ -84,6 +89,40 @@ def main() -> None:
         if settings.system.turn_off_on_suspend_or_shutdown or auto_connect:
             try:
                 system_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+                inhibitor_fd: int | None = None
+
+                def _acquire_inhibitor() -> None:
+                    nonlocal inhibitor_fd
+                    try:
+                        reply, fd_list = system_bus.call_with_unix_fd_list_sync(
+                            "org.freedesktop.login1",
+                            "/org/freedesktop/login1",
+                            "org.freedesktop.login1.Manager",
+                            "Inhibit",
+                            GLib.Variant(
+                                "(ssss)",
+                                (
+                                    "shutdown:sleep",
+                                    "melk-led-daemon",
+                                    "Turn off Bluetooth LEDs",
+                                    "delay",
+                                ),
+                            ),
+                            GLib.VariantType.new("(h)"),
+                            Gio.DBusCallFlags.NONE,
+                            -1,
+                            None,
+                            None,
+                        )
+                        inhibitor_fd = fd_list.get(reply.unpack()[0])
+                    except GLib.Error as exc:
+                        logger.warning("Could not inhibit system power events: %s", exc)
+
+                def _release_inhibitor() -> None:
+                    nonlocal inhibitor_fd
+                    if inhibitor_fd is not None:
+                        os.close(inhibitor_fd)
+                        inhibitor_fd = None
 
                 def _on_prepare_for_sleep(
                     _connection,
@@ -95,13 +134,20 @@ def main() -> None:
                 ) -> None:
                     going_to_sleep = parameters.unpack()[0]
                     if going_to_sleep:
-                        if settings.system.turn_off_on_suspend_or_shutdown:
-                            _turn_off_for_system_power_event(service, "sleep")
+                        try:
+                            if settings.system.turn_off_on_suspend_or_shutdown:
+                                _turn_off_for_system_power_event(service, "sleep")
+                        finally:
+                            _release_inhibitor()
                         if auto_connect:
                             service._disconnect(allow_reconnect=True)
-                    elif auto_connect:
-                        logger.info("System resumed; reconnecting to configured device")
-                        _auto_connect()
+                    else:
+                        _acquire_inhibitor()
+                        if auto_connect:
+                            logger.info(
+                                "System resumed; reconnecting to configured device"
+                            )
+                            _auto_connect()
 
                 system_bus.signal_subscribe(
                     "org.freedesktop.login1",
@@ -123,8 +169,13 @@ def main() -> None:
                         _signal_name,
                         parameters,
                     ) -> None:
-                        if parameters.unpack()[0]:
-                            _turn_off_for_system_power_event(service, "shutdown")
+                        nonlocal shutdown_power_event_handled
+                        if parameters.unpack()[0] and not shutdown_power_event_handled:
+                            shutdown_power_event_handled = True
+                            try:
+                                _turn_off_for_system_power_event(service, "shutdown")
+                            finally:
+                                _release_inhibitor()
 
                     system_bus.signal_subscribe(
                         "org.freedesktop.login1",
@@ -135,13 +186,20 @@ def main() -> None:
                         Gio.DBusSignalFlags.NONE,
                         _on_prepare_for_shutdown,
                     )
+
+                _acquire_inhibitor()
             except GLib.Error as exc:
                 logger.warning("Could not subscribe to logind power events: %s", exc)
 
         # Handle shutdown signals
         def _shutdown(signum: int, frame: object) -> None:
+            nonlocal shutdown_power_event_handled
             logger.info("Received signal %d, shutting down...", signum)
-            if settings.system.turn_off_on_suspend_or_shutdown:
+            if (
+                settings.system.turn_off_on_suspend_or_shutdown
+                and not shutdown_power_event_handled
+            ):
+                shutdown_power_event_handled = True
                 _turn_off_for_system_power_event(service, "shutdown")
             try:
                 service.Disconnect()

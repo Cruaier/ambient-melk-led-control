@@ -83,17 +83,7 @@ class MelkLEDInterface:
 
     def PowerOff(self) -> Bool:
         """Turn the LEDs off."""
-        if not self._ensure_connected():
-            return False
-
-        # Stop ambient mode if running
-        if self._ambient and self._ambient.is_running:
-            self._run_async(self._ambient.stop())
-
-        result = self._run_async(self._controller.power_off())
-        if result:
-            self._state.set_powered(False)
-        return result
+        return self._power_off(cleanup_ambient=True)
 
     def SetColor(self, r: UInt32, g: UInt32, b: UInt32) -> Bool:
         """Set a static RGB color."""
@@ -279,6 +269,40 @@ class MelkLEDInterface:
         ...
 
     # ── Internal Helpers ───────────────────────────────────────────
+
+    def _power_off_for_system_power_event(self) -> bool:
+        """Turn off LEDs without waiting for screen-capture cleanup.
+
+        logind allows only a short delay before completing suspend or shutdown.
+        Cancelling ambient updates first prevents them from overwriting the
+        power-off packet. Capture cleanup is scheduled afterward so it cannot
+        delay that packet.
+        """
+        return self._power_off(cleanup_ambient=False)
+
+    def _power_off(self, cleanup_ambient: bool) -> bool:
+        """Stop ambient updates and send the LED power-off command."""
+        if not self._ensure_connected():
+            return False
+
+        ambient = self._ambient
+        if ambient:
+            self._run_async(ambient.stop(cleanup=cleanup_ambient))
+            self._ambient = None
+        self._state.set_ambient_mode(False)
+
+        controller = self._controller
+        if controller is None:
+            return False
+        result = self._run_async(controller.power_off())
+        if result:
+            self._state.set_powered(False)
+            if not cleanup_ambient:
+                self._run_async(asyncio.sleep(0.25))
+
+        if ambient and not cleanup_ambient:
+            self._loop.call_soon_threadsafe(self._loop.create_task, ambient.cleanup())
+        return result
 
     def _ensure_connected(self) -> bool:
         """Check that a controller is connected."""

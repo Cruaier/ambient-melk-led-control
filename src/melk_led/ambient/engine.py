@@ -53,8 +53,10 @@ class AmbientEngine:
         self._task: asyncio.Task | None = None
         self._running = False
         self._current_color: tuple[int, int, int] = (0, 0, 0)
+        self._target_color: tuple[int, int, int] | None = None
         self._reported_first_frame = False
         self._missing_frame_count = 0
+        self._write_in_progress = False
         self.capture_screen = ""
         self.last_error = ""
 
@@ -97,24 +99,35 @@ class AmbientEngine:
         )
         return True
 
-    async def stop(self) -> None:
-        """Stop the ambient capture loop."""
+    async def stop(self, cleanup: bool = True) -> None:
+        """Stop the ambient capture loop.
+
+        Args:
+            cleanup: Release the screen-capture session. System power events
+                defer it until after the BLE power-off command is sent.
+        """
         self._running = False
 
         if self._task:
-            self._task.cancel()
+            if not self._write_in_progress:
+                self._task.cancel()
             try:
                 await self._task
             except asyncio.CancelledError:
                 pass
             self._task = None
 
+        if cleanup:
+            await self.cleanup()
+
+        logger.info("Ambient engine stopped")
+
+    async def cleanup(self) -> None:
+        """Release the screen-capture session after the loop has stopped."""
         if self._capture:
             await self._capture.cleanup()
             self._capture = None
         self.capture_screen = ""
-
-        logger.info("Ambient engine stopped")
 
     async def _loop(self) -> None:
         """Main ambient loop — capture, analyze, send."""
@@ -144,12 +157,16 @@ class AmbientEngine:
                         "Ambient capture received first frame: shape=%s", frame.shape
                     )
 
-                # Extract color
-                target_color = extract_color(
+                target_color = await asyncio.to_thread(
+                    extract_color,
                     frame,
                     algorithm=self._algorithm,
                     downscale_width=self._downscale_width,
+                    previous_color=self._target_color,
                 )
+                self._target_color = target_color
+                if not self._running:
+                    break
 
                 # Smooth transition
                 new_color = smooth_color(
@@ -161,7 +178,11 @@ class AmbientEngine:
                 # Only send if color actually changed
                 if new_color != self._current_color:
                     self._current_color = new_color
-                    sent = await self._controller.set_color(*new_color)
+                    self._write_in_progress = True
+                    try:
+                        sent = await self._controller.set_color(*new_color)
+                    finally:
+                        self._write_in_progress = False
                     if not sent:
                         logger.warning(
                             "Ambient color write failed: RGB(%d, %d, %d)", *new_color
@@ -196,7 +217,8 @@ class AmbientEngine:
         """
         if fps is not None:
             self._fps = max(1, min(60, fps))
-        if algorithm is not None:
+        if algorithm is not None and algorithm != self._algorithm:
             self._algorithm = algorithm
+            self._target_color = None
         if smoothing is not None:
             self._smoothing = max(0.0, min(1.0, smoothing))
